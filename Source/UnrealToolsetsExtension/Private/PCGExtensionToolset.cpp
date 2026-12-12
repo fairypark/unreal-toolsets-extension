@@ -3,7 +3,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "EngineUtils.h"
-#include "Kismet/KismetSystemLibrary.h"
+#include "ExtensionScriptError.h"
 #include "LandscapeProxy.h"
 #include "MeshSelectors/PCGMeshSelectorWeighted.h"
 #include "PCGCommon.h"
@@ -16,11 +16,7 @@
 
 namespace PCGExtensionToolsetPrivate
 {
-	void RaiseError(const TCHAR* Code, const FString& Detail)
-	{
-		UKismetSystemLibrary::RaiseScriptError(
-			FString::Printf(TEXT("[%s] %s"), Code, *Detail));
-	}
+	using UnrealToolsetsExtension::RaiseError;
 
 	bool ResolveWeightedSelector(
 		UPCGNode* Node,

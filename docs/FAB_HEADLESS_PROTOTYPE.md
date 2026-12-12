@@ -2,13 +2,14 @@
 
 ## UE 5.9 experimental: prefer official Fab tools
 
-UE 5.9 with Fab descriptor version 22 provides Epic's optional `FabToolset`
+UE 5.9.0 CL 61469031 with Fab descriptor version 23 provides Epic's optional `FabToolset`
 module. Its reflected class is `/Script/FabToolset.FabToolset`, registered by
 `FabToolsetModule` through `UToolsetRegistry::RegisterToolsetClass`.
 The canonical ToolsetRegistry names are:
 
 - `FabToolset.FabToolset.SearchFabMyLibrary`: owned-library search;
 - `FabToolset.FabToolset.SearchFabListings`: public marketplace search, not ownership proof;
+- `FabToolset.FabToolset.SearchFabSellers` searches sellers by name.
 - `FabToolset.FabToolset.GetFabListingDetails`: listing details, not ownership proof.
 
 Use the official owned-library operation on UE 5.9 rather than the extension's
@@ -21,7 +22,7 @@ that API. Inspect the current host schema before calling it.
 - `bOfficialToolsetModuleLoaded`: whether the optional module is already loaded;
 - `bOfficialToolsetClassPresent`: whether its reflected class is already present;
 - `OfficialReflectedToolNames`: only observed static `AICallable` search/detail
-  functions, excluding `AIIgnore`, from that class while its module is loaded;
+  functions marked `AIAccessMode=Read`, excluding `AIIgnore`, from that class while its module is loaded;
 - `RecommendedOwnedLibraryTool`: the observed official owned-library function,
   or empty if not observed.
 
@@ -50,8 +51,8 @@ extension, not the capabilities of Epic's separate official tools. Installation
 remains an independently authorized action, never a compatibility check.
 
 Compatibility discovery and version-gate tests do not prove live service or
-packaged binary compatibility. UE 5.9 remains experimental pending separate
-build/runtime verification. The new C++ test
+packaged binary compatibility. See [Win64 verification](UE59_COMPATIBILITY.md)
+for separate runtime checks. The C++ test
 `AI.UnrealToolsetsExtension.Fab.CompatibilityDiscovery` passively checks the
 actual Engine/Fab gate and reflected functions without network calls; the
 Python `test_fab_compatibility.py` tests provide static contract regression

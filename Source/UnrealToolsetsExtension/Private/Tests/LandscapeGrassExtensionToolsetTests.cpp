@@ -85,6 +85,15 @@ bool FLandscapeGrassExtensionVarietiesTest::RunTest(
 	TestEqual(TEXT("Add restores two varieties"), Added.Varieties.Num(), 2);
 	TestEqual(TEXT("InsertIndex places the sphere first"), Added.Varieties[0].Mesh.Get(), Sphere);
 
+	AddExpectedError(TEXT("LANDSCAPE_GRASS_VARIETY_INVALID"), EAutomationExpectedErrorFlags::Contains, 3);
+	ULandscapeGrassExtensionToolset::UpdateGrassVariety(GrassType, 0, {});
+	ULandscapeGrassExtensionToolset::RemoveGrassVariety(GrassType, 2);
+	FLandscapeGrassVarietyRequest InvalidRange = CubeVariety;
+	InvalidRange.ScaleX = FVector2D(2.0, 1.0);
+	ULandscapeGrassExtensionToolset::UpdateGrassVariety(GrassType, 0, InvalidRange);
+	TestEqual(TEXT("Rejected edits preserve both varieties"), GrassType->GrassVarieties.Num(), 2);
+	TestEqual(TEXT("Rejected edits preserve the first mesh"), GrassType->GrassVarieties[0].GrassMesh.Get(), Sphere);
+
 	const FLandscapeGrassMutation ScalingDisabled =
 		ULandscapeGrassExtensionToolset::SetGrassDensityScaling(
 			GrassType,

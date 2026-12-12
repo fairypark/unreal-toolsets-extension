@@ -1,7 +1,34 @@
-# UE 5.9 Preview compatibility
+# UE 5.9 release compatibility
 
-Version 0.5.0 includes experimental UE 5.9 Preview support. Its two Win64
-packages identify the exact engine patch and changelist in their filenames.
+[한국어](releases/unreal-toolsets-v0.6.0.ko.md) · [Release notes](releases/unreal-toolsets-v0.6.0.md)
+
+Version 0.6.0 targets the following Win64 Editor installations. Use the
+changelist to distinguish release and Preview packages with the same patch.
+
+| Editor | Changelist | Editor BuildId | Fab |
+| --- | ---: | ---: | --- |
+| 5.9.0 release | 61469031 | 61469031 | 0.0.23 |
+| 5.8.4 | 58902052 | 55116800 | 0.0.24 |
+
+Epic's [5.9 notes](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes)
+describe MCP progress and experimental Fab tools. We checked the local engine
+headers, built each plugin with BuildPlugin and ran disposable hosts serially.
+Each host exposed all seven toolsets and all 40 operations over MCP. The
+observability query returned 69 error codes. The 5.9 host exposed the four
+read-only Fab search and detail functions, including `SearchFabSellers`.
+The extension never dispatches an official search, sign-in or installation.
+
+Each automation run reported 16 successes with no failures. Fourteen tests
+ran their assertions. Two reported internal skips for opt-in online Fab
+search and the legacy version-specific TEDS fixture. The new tests cover
+invalid input and failed-save cleanup, grass validation, mesh-floor filtering
+and a managed HISM over a flat Landscape. The latter uses the PCG component
+builder with two known transforms. It does not run a complete PCG graph.
+The offscreen camera fixture fixes the viewport size through prewarm and
+restores the previous mode. Production capture thresholds are unchanged.
+
+No cooked game, other platform, online account action or migration of an
+existing project was tested. Earlier Preview results below are historical.
 
 ## Compatibility contract
 
@@ -52,7 +79,7 @@ recommend the official reflected tool without logging in, accessing the
 network, starting a download or claiming that the service works. See
 FAB_HEADLESS_PROTOTYPE.md for the detailed migration contract.
 
-## Development validation on November 10, 2026
+## Historical Preview validation on November 10, 2026
 
 Validated on 2026-11-10 from baseline v0.4.0 commit
 `5960b1a49be10adba74dc3d1736ffc1d53a2103d`, branch

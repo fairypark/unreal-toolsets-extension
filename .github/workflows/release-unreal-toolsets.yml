@@ -14,7 +14,11 @@ jobs:
       - Windows
       - X64
       - unreal-engine-5.8
-    timeout-minutes: 45
+      - unreal-engine-5.9
+    env:
+      UE_5_8_ROOT: ${{ vars.UE_5_8_ROOT }}
+      UE_5_9_ROOT: ${{ vars.UE_5_9_ROOT }}
+    timeout-minutes: 60
     environment: unreal-toolsets-release
     permissions:
       contents: write
@@ -30,8 +34,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ([string]::IsNullOrWhiteSpace("${{ vars.UE_5_8_ROOT }}")) {
-            throw "Repository variable UE_5_8_ROOT is required."
+          if (-not $env:UE_5_8_ROOT -or -not $env:UE_5_9_ROOT) {
+            throw "Repository variables UE_5_8_ROOT and UE_5_9_ROOT are required."
           }
           $tagCommit = (git rev-list -n 1 $env:GITHUB_REF_NAME).Trim()
           if ($tagCommit -ne $env:GITHUB_SHA) {
@@ -58,19 +62,25 @@ jobs:
 
       - name: Build release inputs
         shell: powershell
-        env:
-          ENGINE_ROOT: ${{ vars.UE_5_8_ROOT }}
         run: |
-          $output = Join-Path $env:RUNNER_TEMP (
-            "unreal-toolsets-release-$env:GITHUB_RUN_ID"
+          $output = Join-Path $env:RUNNER_TEMP "ute-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $targets = @(
+            @{ Root = $env:UE_5_9_ROOT; Label = "UE5.9.0"; CL = 61469031 }
+            @{ Root = $env:UE_5_8_ROOT; Label = "UE5.8.4"; CL = 58902052 }
           )
-          powershell.exe -NoProfile -ExecutionPolicy Bypass `
-            -File .\scripts\build-unreal-extension-github-release.ps1 `
-            -EngineRoot $env:ENGINE_ROOT `
-            -OutputDirectory $output `
-            -SourceCommit $env:GITHUB_SHA `
-            -TargetPlatforms "Win64"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path $output -ErrorAction Stop | Out-Null
+          foreach ($target in $targets) {
+            $build = Join-Path $output $target.Label
+            powershell.exe -NoProfile -ExecutionPolicy Bypass `
+              -File .\scripts\build-unreal-extension-github-release.ps1 `
+              -EngineRoot $target.Root `
+              -EngineVersionLabel $target.Label `
+              -ExpectedChangelist $target.CL `
+              -OutputDirectory $build `
+              -SourceCommit $env:GITHUB_SHA `
+              -TargetPlatforms "Win64"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           "RELEASE_ASSET_DIRECTORY=$output" | Out-File `
             -FilePath $env:GITHUB_ENV `
             -Encoding utf8 `
@@ -86,7 +96,7 @@ jobs:
           $notes = Join-Path $env:GITHUB_WORKSPACE (
             "docs\releases\$($env:GITHUB_REF_NAME).md"
           )
-          $assets = Get-ChildItem -LiteralPath $env:RELEASE_ASSET_DIRECTORY -File |
+          $assets = Get-ChildItem -LiteralPath $env:RELEASE_ASSET_DIRECTORY -Recurse -File |
             ForEach-Object { $_.FullName }
           gh release create $env:GITHUB_REF_NAME `
             --draft `

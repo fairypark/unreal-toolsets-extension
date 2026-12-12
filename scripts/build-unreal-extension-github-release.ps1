@@ -11,6 +11,9 @@ param(
 
     [string]$EngineVersionLabel,
 
+    [ValidateRange(1, 2147483647)]
+    [int]$ExpectedChangelist,
+
     [ValidatePattern("^[A-Za-z0-9]+(\+[A-Za-z0-9]+)*$")]
     [string]$TargetPlatforms = "Win64"
 )
@@ -76,6 +79,10 @@ $engineLabel = "UE{0}.{1}.{2}" -f $buildVersion.MajorVersion, $buildVersion.Mino
 if ($PSBoundParameters.ContainsKey("EngineVersionLabel") -and $EngineVersionLabel -cne $engineLabel) {
     throw "EngineVersionLabel must match the installed build ($engineLabel)."
 }
+if ($PSBoundParameters.ContainsKey("ExpectedChangelist") -and $ExpectedChangelist -ne $buildVersion.Changelist) {
+    throw "ExpectedChangelist must match the installed build ($($buildVersion.Changelist))."
+}
+$editorBuildIds = [ordered]@{}
 $platforms = @($TargetPlatforms -split "\+")
 $assetBaseName = "UnrealToolsetsExtension-$pluginVersion-$engineLabel-CL$($buildVersion.Changelist)-$TargetPlatforms"
 $assetFileName = "$assetBaseName.zip"
@@ -103,10 +110,27 @@ try {
     foreach ($platform in $platforms) {
         $moduleFile = Join-Path $packageDirectory "Binaries\$platform\UnrealEditor.modules"
         $modules = Get-Content -Raw -LiteralPath $moduleFile | ConvertFrom-Json
+        # Patch numbers can be identical across Preview and final releases.
+        # A compatible Editor BuildId may differ from Build.version's changelist.
+        $editorFile = Join-Path $EngineRoot "Engine\Binaries\$platform\UnrealEditor.modules"
+        $editor = Get-Content -Raw -LiteralPath $editorFile | ConvertFrom-Json
+        if ([string]::IsNullOrWhiteSpace($editor.BuildId) -or $editor.BuildId -cne $modules.BuildId) {
+            throw "Packaged module BuildId must match the installed Unreal Editor for $platform."
+        }
+        $editorBuildIds[$platform] = $editor.BuildId
         $binary = [string]$modules.Modules.UnrealToolsetsExtension
         if (-not $binary -or $binary -ne [IO.Path]::GetFileName($binary) -or
             -not (Test-Path -LiteralPath (Join-Path (Split-Path $moduleFile) $binary) -PathType Leaf)) {
             throw "Missing UnrealToolsetsExtension Editor binary for $platform."
+        }
+        # Automation source locations can survive in the DLL even without a PDB.
+        $binaryPath = Join-Path (Split-Path $moduleFile) $binary
+        $bytes = [IO.File]::ReadAllBytes($binaryPath)
+        $pathPattern = '[A-Za-z]:[\\/]Users[\\/]'
+        if ([Text.Encoding]::ASCII.GetString($bytes) -match $pathPattern -or
+            [Text.Encoding]::Unicode.GetString($bytes) -match $pathPattern -or
+            ($bytes.Length -gt 1 -and [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1) -match $pathPattern)) {
+            throw "Editor binary contains a user profile path. Build outside the Users directory."
         }
     }
     New-Item -ItemType Directory -Path $resolvedOutput | Out-Null
@@ -143,6 +167,7 @@ try {
         sourceCommit = $SourceCommit.ToLowerInvariant()
         engineVersion = $engineLabel
         engineChangelist = $buildVersion.Changelist
+        editorBuildIds = $editorBuildIds
         targetPlatforms = $platforms
         assets = @(
             [ordered]@{

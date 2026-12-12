@@ -29,8 +29,10 @@ class ReleasePackageTests(unittest.TestCase):
             '$bin = Join-Path $OutputDirectory "Binaries/Win64"\n'
             'New-Item -ItemType Directory -Path $bin -Force | Out-Null\n'
             'Set-Content (Join-Path $bin "UnrealEditor.modules") '
-            '\'{"Modules":{"UnrealToolsetsExtension":"test.dll"}}\'\n'
-            'Set-Content (Join-Path $bin "test.dll") "sample"\n',
+            '\'{"BuildId":"120","Modules":{"UnrealToolsetsExtension":"test.dll"}}\'\n'
+            '$sample = Join-Path $EngineRoot "sample.bin"\n'
+            'if (Test-Path $sample) { Copy-Item $sample (Join-Path $bin "test.dll") }\n'
+            'else { Set-Content (Join-Path $bin "test.dll") "sample" }\n',
             encoding="utf-8",
         )
         def git(*args):
@@ -46,6 +48,9 @@ class ReleasePackageTests(unittest.TestCase):
         (build_dir / "Build.version").write_text(json.dumps({
             "MajorVersion": 5, "MinorVersion": 8, "PatchVersion": 4, "Changelist": 123,
         }), encoding="utf-8")
+        self.editor = self.engine / "Engine/Binaries/Win64/UnrealEditor.modules"
+        self.editor.parent.mkdir(parents=True)
+        self.editor.write_text(json.dumps({"BuildId": "120"}), encoding="utf-8")
         self.output = self.root / "out"
 
     def build(self, *args):
@@ -65,6 +70,7 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertEqual(manifest["assets"], [{"file": archive.name, "sha256": digest}])
         self.assertEqual(manifest["sourceCommit"], self.commit)
         self.assertEqual(manifest["engineChangelist"], 123)
+        self.assertEqual(manifest["editorBuildIds"], {"Win64": "120"})
         self.assertEqual(manifest["targetPlatforms"], ["Win64"])
         self.assertEqual(archive.with_suffix(".zip.sha256").read_text().strip(), f"{digest}  {archive.name}")
         with zipfile.ZipFile(archive) as package:
@@ -75,6 +81,36 @@ class ReleasePackageTests(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn("EngineVersionLabel must match", result.stderr)
         self.assertFalse(self.output.exists())
+
+    def test_preview_cannot_satisfy_final_changelist(self):
+        (self.engine / "Engine/Build/Build.version").write_text(json.dumps({
+            "MajorVersion": 5, "MinorVersion": 9, "PatchVersion": 0, "Changelist": 60351404,
+        }), encoding="utf-8")
+        result = self.build("-EngineVersionLabel", "UE5.9.0", "-ExpectedChangelist", "61469031")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("ExpectedChangelist must match", result.stderr)
+        self.assertFalse(self.output.exists())
+
+    def test_mismatched_or_empty_build_id_cannot_ship(self):
+        for build_id in ("60351404", ""):
+            with self.subTest(build_id=build_id):
+                self.editor.write_text(json.dumps({"BuildId": build_id}), encoding="utf-8")
+                result = self.build()
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("BuildId must match", result.stderr)
+                self.assertFalse(self.output.exists())
+                self.assertFalse(self.output.with_suffix(".staging").exists())
+
+    def test_binary_with_embedded_profile_path_cannot_ship(self):
+        for encoding in ("ascii", "utf-16-le"):
+            with self.subTest(encoding=encoding):
+                path = r"C:\Users\Fixture\build.cpp"
+                (self.engine / "sample.bin").write_bytes(b"\0" + path.encode(encoding))
+                result = self.build()
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("contains a user profile path", result.stderr)
+                self.assertNotIn("Fixture", result.stderr)
+                self.assertFalse(self.output.exists())
 
     def test_missing_platform_cannot_be_advertised(self):
         result = self.build("-TargetPlatforms", "Win64+Linux")

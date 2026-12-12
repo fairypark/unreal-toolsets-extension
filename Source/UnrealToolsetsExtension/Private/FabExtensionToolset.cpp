@@ -176,14 +176,16 @@ namespace FabExtensionToolsetPrivate
 		const FName FunctionNames[] = {
 			TEXT("SearchFabMyLibrary"),
 			TEXT("SearchFabListings"),
-			TEXT("GetFabListingDetails")
+			TEXT("GetFabListingDetails"),
+			TEXT("SearchFabSellers")
 		};
 		for (const FName FunctionName : FunctionNames)
 		{
 			const UFunction* Function = OfficialClass->FindFunctionByName(FunctionName);
 			if (Function == nullptr || !Function->HasAnyFunctionFlags(FUNC_Static)
 				|| !Function->HasMetaData(TEXT("AICallable"))
-				|| Function->HasMetaData(TEXT("AIIgnore")))
+				|| Function->HasMetaData(TEXT("AIIgnore"))
+				|| Function->GetMetaData(TEXT("AIAccessMode")) != TEXT("Read"))
 			{
 				continue;
 			}

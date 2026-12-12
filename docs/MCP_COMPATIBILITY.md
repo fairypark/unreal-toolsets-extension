@@ -4,7 +4,7 @@
 `tools/list` response, never from a reported engine/server version:
 
 - UE 5.8: `describe_toolset` with `toolset_name` returns one descriptor.
-- Installed UE 5.9 preview: `describe_toolsets` with `toolset_names` (an array)
+- UE 5.9.0 (CL 61469031): `describe_toolsets` with `toolset_names` (an array)
   and `include_schemas: true` returns
   `{ "toolsets": { "qualified.name": descriptor }, "errors": {} }`.
 - If both operations are advertised, the plural form is preferred.
@@ -21,7 +21,7 @@ instead of silently switching to a different toolset.
 
 UE 5.8's Editor toolsets include Python classes `ActorTools`, `AssetTools`, and
 `SceneTools` under `EditorToolset/Content/Python/editor_toolset/toolsets`.
-The installed UE 5.9 preview registers native classes such as
+UE 5.9.0 registers native classes such as
 `EditorToolset.ActorToolset`, `EditorToolset.AssetToolset`, and
 `EditorToolset.LevelToolset`. Discover these names from the running editor.
 Do not assume that a renamed class preserves legacy operation names or
@@ -46,9 +46,15 @@ The implementation was checked against installed engine source:
   `GetToolsetCatalogText` and the describe delegates.
 - UE 5.9: `EditorToolset/Source/EditorToolset/Private/EditorToolsetModule.cpp`.
 
-These are installed-preview API observations, not a claim of compatibility
-with every future UE 5.9 release. Build and live editor validation are separate
-from the deterministic script tests.
+On 5.9.0, the server can deliver progress before a final response. The probe
+accepts JSON and SSE, joins multiline data fields, skips notifications and
+requires the matching numeric request ID. An incomplete stream fails.
+If the Editor reports a slow task, wait for it to finish before retrying.
+Resolve modal dialogs in the Editor. The probe stops on either condition
+without echoing the server's text or automatically repeating a call.
+
+The Win64 builds tested with live editors are listed in
+[UE 5.9 compatibility](UE59_COMPATIBILITY.md).
 
 ## Tests
 

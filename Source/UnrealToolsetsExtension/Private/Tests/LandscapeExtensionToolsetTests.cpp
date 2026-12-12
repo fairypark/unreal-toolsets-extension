@@ -9,6 +9,11 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Editor.h"
+#include "EngineUtils.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationEditorCommon.h"
 
@@ -182,7 +187,71 @@ bool FLandscapeExtensionCreateAndAuditTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Non-partitioned map is reported accurately"), Audit.bWorldPartition);
 	TestTrue(TEXT("Audit returns a non-partitioned finding"), !Audit.Findings.IsEmpty());
 
+	AddExpectedError(TEXT("LANDSCAPE_EXTENSION_PROXY_REBUILD_NOT_PARTITIONED"), EAutomationExpectedErrorFlags::Contains, 1);
+	ULandscapeExtensionToolset::RebuildStreamingProxies(Landscape, {});
+	if (TestFalse(TEXT("The created Landscape has an edit layer"), Info.EditLayers.IsEmpty()))
+	{
+		FLandscapeExtensionHeightmapRequest Import;
+		Import.DestinationEditLayerGuid = Info.EditLayers[0].Guid;
+		AddExpectedError(TEXT("LANDSCAPE_EXTENSION_SOURCE_INVALID"), EAutomationExpectedErrorFlags::Contains, 2);
+		ULandscapeExtensionToolset::ImportHeightmap(Landscape, Import);
+
+		// A 16x16 RAW16 source cannot describe this 8x8 Landscape.
+		Import.SourceFile = FPaths::CreateTempFilename(*FPaths::ProjectSavedDir(), TEXT("WrongSize"), TEXT(".r16"));
+		Import.SourceFile = FPaths::ConvertRelativePathToFull(Import.SourceFile);
+		TArray<uint8> Bytes;
+		Bytes.SetNumZeroed(16 * 16 * sizeof(uint16));
+		if (TestTrue(TEXT("Created mismatched heightmap"), FFileHelper::SaveArrayToFile(Bytes, *Import.SourceFile)))
+		{
+			ULandscapeExtensionToolset::ImportHeightmap(Landscape, Import);
+			IFileManager::Get().Delete(*Import.SourceFile);
+		}
+		TestEqual(TEXT("Rejected import preserves height"),
+			ULandscapeExtensionToolset::GetHeightStatistics(Landscape, Region).MinRawHeight, 32768);
+	}
+
 	World->DestroyActor(Landscape);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FLandscapeExtensionRejectedCreateTest,
+	"AI.UnrealToolsetsExtension.Landscape.RejectedCreate",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FLandscapeExtensionRejectedCreateTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = FAutomationEditorCommonUtils::CreateNewMap();
+	if (!TestNotNull(TEXT("Disposable untitled map"), World))
+	{
+		return false;
+	}
+	FLandscapeExtensionCreateRequest Request;
+	Request.QuadsPerSection = 8;
+	AddExpectedError(TEXT("LANDSCAPE_EXTENSION_LAYOUT_INVALID"), EAutomationExpectedErrorFlags::Contains, 1);
+	ULandscapeExtensionToolset::CreateLandscape(World, Request);
+	Request.QuadsPerSection = 7;
+	Request.ComponentCountX = MAX_int32;
+	Request.ComponentCountY = MAX_int32;
+	AddExpectedError(TEXT("LANDSCAPE_EXTENSION_LAYOUT_TOO_LARGE"), EAutomationExpectedErrorFlags::Contains, 1);
+	ULandscapeExtensionToolset::CreateLandscape(World, Request);
+
+	Request.ComponentCountX = Request.ComponentCountY = 1;
+	Request.bSaveAfterCreate = true;
+	AddExpectedError(TEXT("LANDSCAPE_EXTENSION_CREATE_SAVE_FAILED"), EAutomationExpectedErrorFlags::Contains, 1);
+	const auto Failed = ULandscapeExtensionToolset::CreateLandscape(World, Request);
+	TestTrue(TEXT("Failed save returns no Landscape"), Failed.Landscape.IsNull());
+	TestFalse(TEXT("No Landscape survives the failed save"), !!TActorIterator<ALandscape>(World));
+
+	UWorld* Partitioned = GEditor->NewMap(/*bIsPartitionedWorld=*/true);
+	if (TestTrue(TEXT("Disposable World Partition map"), IsValid(Partitioned) && Partitioned->IsPartitionedWorld()))
+	{
+		Request.bSaveAfterCreate = false;
+		AddExpectedError(TEXT("LANDSCAPE_EXTENSION_WORLD_PARTITION_CREATE_UNSUPPORTED"), EAutomationExpectedErrorFlags::Contains, 1);
+		ULandscapeExtensionToolset::CreateLandscape(Partitioned, Request);
+		TestFalse(TEXT("World Partition has no new Landscape"), !!TActorIterator<ALandscape>(Partitioned));
+	}
+	FAutomationEditorCommonUtils::CreateNewMap();
 	return true;
 }
 
@@ -254,6 +323,11 @@ bool FPlacementExtensionNegativeHeightSnapTest::RunTest(const FString& Parameter
 		Result.HitLocation.Z,
 		0.1);
 
+	AddExpectedError(TEXT("PLACEMENT_EXTENSION_NO_GROUND_HIT"), EAutomationExpectedErrorFlags::Contains, 2);
+	Request.bLandscapeOnly = true;
+	const auto Filtered = UPlacementExtensionToolset::SnapActorToGround(Target, Request);
+	TestTrue(TEXT("Landscape-only traces reject a mesh floor"), Filtered.HitActor.IsNull());
+	Request.bLandscapeOnly = false;
 	World->DestroyActor(Floor);
 	const FVector LocationBeforeNoHit = Target->GetActorLocation();
 	const FPlacementExtensionSnapResult NoHitResult =

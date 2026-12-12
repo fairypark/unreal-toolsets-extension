@@ -43,8 +43,8 @@ class UnrealExtensionDistributionTests(unittest.TestCase):
             (PLUGIN_ROOT / "UnrealToolsetsExtension.uplugin").read_text(encoding="utf-8")
         )
         self.assertTrue(descriptor["EditorOnly"])
-        self.assertEqual(5, descriptor["Version"])
-        self.assertEqual("0.5.0", descriptor["VersionName"])
+        self.assertEqual(6, descriptor["Version"])
+        self.assertEqual("0.6.0", descriptor["VersionName"])
         self.assertEqual("UnrealToolsetsExtension", descriptor["Modules"][0]["Name"])
         dependencies = {item["Name"] for item in descriptor["Plugins"]}
         self.assertIn("ToolsetRegistry", dependencies)
@@ -484,7 +484,7 @@ class UnrealExtensionDistributionTests(unittest.TestCase):
         )
         for required in (
             "unreal-toolsets-extension",
-            "unreal-toolsets-v0.5.0",
+            "unreal-toolsets-v0.6.0",
             "Claude, Codex, and other MCP users",
             "protected tags",
             "Never run untrusted pull-request code",
@@ -512,6 +512,10 @@ class UnrealExtensionDistributionTests(unittest.TestCase):
             "self-hosted",
             "environment: unreal-toolsets-release",
             "UE_5_8_ROOT",
+            "UE_5_9_ROOT",
+            'Label = "UE5.9.0"; CL = 61469031',
+            'Label = "UE5.8.4"; CL = 58902052',
+            "-ExpectedChangelist $target.CL",
             "--draft",
             "--verify-tag",
         ):

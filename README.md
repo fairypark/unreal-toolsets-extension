@@ -128,9 +128,12 @@ rationale, workflow, guarantees, and limits.
 
 ## Engine compatibility
 
-Version 0.5.0 provides a Win64 Editor ZIP for UE 5.8.4 (CL 58902052) and
-a separate experimental ZIP for UE 5.9.0 Preview (CL 60351404). Match the
-version and changelist shown in the Editor's About dialog to the ZIP name.
+[Version 0.6.0](https://github.com/fairypark/unreal-toolsets-extension/releases/tag/unreal-toolsets-v0.6.0)
+provides separate Win64 Editor packages for UE 5.9.0 release (CL 61469031)
+and UE 5.8.4 (CL 58902052). The extension remains in beta. Match the version
+and changelist in the Editor's About dialog to the ZIP name. When upgrading
+from a Preview, close the Editor, move the old plugin outside the project
+and extract the matching package into the project's `Plugins` directory.
 See [the compatibility notes](docs/UE59_COMPATIBILITY.md) for the official
 Fab migration path and test coverage.
 
@@ -147,9 +150,8 @@ Editor tool names and MCP discovery changed in UE 5.9; see
 - an Editor target
 
 Win64 is the validation target. Other Engine builds and platforms require
-their own clean build and live test before being declared supported. Preview
-compatibility does not establish compatibility with later Preview or final
-releases.
+their own clean build and live test. Do not reuse Preview binaries with the
+5.9.0 release, even when the version number matches.
 
 `AllToolsets` and `ModelContextProtocol` are not build dependencies. A project
 needs `ModelContextProtocol` only when it wants to expose registered toolsets
@@ -196,7 +198,7 @@ From the repository root:
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass `
   -File .\scripts\package-unreal-extension.ps1 `
-  -EngineRoot "C:\Program Files\Epic Games\UE_5.8" `
+  -EngineRoot "C:\Program Files\Epic Games\UE_5.9" `
   -OutputDirectory "C:\short-path\UnrealToolsetsExtension"
 ```
 
@@ -238,7 +240,9 @@ different Engine version.
 - Landscape mutations require an explicit editable Landscape edit-layer GUID.
 - Heightmap and weightmap imports require an exact full-Landscape resolution.
 - Mutations refuse regions with unloaded World Partition components.
-- `CreateLandscape` requires a world with World Partition disabled.
+- `CreateLandscape` requires a world with World Partition disabled. Save an
+  untitled map before requesting persistence. For a disposable Landscape,
+  set `bSaveAfterCreate` to false. An unsuccessful save removes the new Actor.
 - Reimport validates the recorded source, saves a recovery point, captures the
   original height data, verifies the complete write plus representative points,
   and rolls back on failure.
