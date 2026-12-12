@@ -1,16 +1,12 @@
 #include "LandscapeGrassExtensionToolset.h"
 
-#include "Kismet/KismetSystemLibrary.h"
+#include "ExtensionScriptError.h"
 #include "LandscapeGrassType.h"
 #include "ScopedTransaction.h"
 
 namespace LandscapeGrassExtensionToolsetPrivate
 {
-	void RaiseError(const TCHAR* Code, const FString& Detail)
-	{
-		UKismetSystemLibrary::RaiseScriptError(
-			FString::Printf(TEXT("[%s] %s"), Code, *Detail));
-	}
+	using UnrealToolsetsExtension::RaiseError;
 
 	bool ValidateGrassType(ULandscapeGrassType* GrassType, FString& OutError)
 	{

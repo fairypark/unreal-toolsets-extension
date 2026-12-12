@@ -1,17 +1,13 @@
 #include "PlacementExtensionToolset.h"
 
 #include "Components/PrimitiveComponent.h"
-#include "Kismet/KismetSystemLibrary.h"
+#include "ExtensionScriptError.h"
 #include "LandscapeProxy.h"
 #include "ScopedTransaction.h"
 
 namespace PlacementExtensionToolsetPrivate
 {
-	void RaiseError(const TCHAR* Code, const FString& Detail)
-	{
-		UKismetSystemLibrary::RaiseScriptError(
-			FString::Printf(TEXT("[%s] %s"), Code, *Detail));
-	}
+	using UnrealToolsetsExtension::RaiseError;
 }
 
 FPlacementExtensionSnapResult UPlacementExtensionToolset::SnapActorToGround(

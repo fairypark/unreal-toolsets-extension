@@ -71,20 +71,14 @@ implemented against public Unreal APIs.
 - RAW16/RAW8 reimport fixtures for exact batch-write and rollback tests
 - source-control refusal and post-save failure injection
 - live MCP schema and mutation verification on each supported Engine build
-- generated PCG fixture coverage for non-empty HISM output and Landscape ratios
+- full graph generation in addition to the managed HISM and Landscape ratio fixture
 - Landscape material Grass Output binding and shader-recompile fixtures
 
 ### Fab follow-ups
 
-The exact-version headless search prototype is intentionally not a stable
-compatibility promise. Replace its console-command and reflected-schema adapter
-when Epic exports a supported owned-library service.
-
-Signed URL generation, automated download initiation, Add to Project, and
-plugin installation remain
-blocked until Epic provides a service operation that accepts an owned asset id
-and keeps entitlement checks, credentials, and transient URLs inside the Fab
-module. The extension will not include private Fab headers, reflect private
+On UE 5.9, direct clients to Epic's official `SearchFabMyLibrary` for owned
+assets. The extension keeps the exact-version legacy adapter for older clients.
+Epic's separate `InstallFabListing` operation is outside this plugin's scope. The extension will not include private Fab headers, reflect private
 browser bridges, collect tokens or cookies, accept signed URLs through MCP, or
 represent a caller-supplied URL as an ownership-verified download.
 

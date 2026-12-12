@@ -46,10 +46,11 @@ class FabCompatibilityTests(unittest.TestCase):
             "FindObject<UClass>", "FindFunctionByName", "FUNC_Static",
             "WITH_METADATA", 'TEXT("AICallable")', 'TEXT("AIIgnore")',
             "UToolsetDefinition::StaticClass()", "OfficialClass->GetName()",
+            'GetMetaData(TEXT("AIAccessMode")) != TEXT("Read")',
             'TEXT("FabToolset.") + OfficialClass->GetName()',
         ):
             self.assertIn(required, discovery)
-        for function in ("SearchFabMyLibrary", "SearchFabListings", "GetFabListingDetails"):
+        for function in ("SearchFabMyLibrary", "SearchFabListings", "GetFabListingDetails", "SearchFabSellers"):
             self.assertIn(f'TEXT("{function}")', discovery)
         for forbidden in (
             "LoadModule", "LoadObject", "ProcessEvent", "ExecuteTool", "GetDefaultObject",

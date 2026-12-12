@@ -71,6 +71,10 @@ class McpCompatibilityTests(unittest.TestCase):
                             body = {"toolsets": [], "errors": {}}
                         text = json.dumps(body) if fault != "bad_json" else "not JSON"
                     result = {"content": [{"type": "text", "text": text}]}
+                    if fault in ("slow_task", "dialog") and tool == "list_toolsets":
+                        reason = "running a slow task" if fault == "slow_task" else "showing a modal dialog"
+                        result["isError"] = True
+                        result["content"][0]["text"] = f"Not run: the Unreal Editor is {reason}. PRIVATE_DETAIL"
                     if tool == describe and fault == "tool_error":
                         result["isError"] = True
                     if tool == describe and fault == "no_text":
@@ -83,7 +87,16 @@ class McpCompatibilityTests(unittest.TestCase):
                 payload["error" if error else "result"] = error or result
                 data = json.dumps(payload)
                 if sse:
-                    data = "event: message\ndata: " + data + "\n\n"
+                    if fault == "wrong_id" and method == "tools/list":
+                        payload["id"] = 999
+                        data = json.dumps(payload)
+                    data = "event: message\r\ndata: " + data.replace(', ', ',\r\ndata: ', 1) + "\r\n\r\n"
+                    if method == "tools/call":
+                        progress = json.dumps({"jsonrpc": "2.0", "method": "notifications/progress",
+                                               "params": {"progress": 1}})
+                        data = ": keepalive\r\n\r\ndata: " + progress + "\r\n\r\n" + data
+                        if fault == "progress_only":
+                            data = data.split("event: message")[0]
                 encoded = data.encode()
                 self.send_response(200)
                 self.send_header("Mcp-Session-Id", "mock-session")
@@ -133,6 +146,18 @@ class McpCompatibilityTests(unittest.TestCase):
         result, _ = self.run_mock(sse=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_sse_requires_correlated_final_response(self):
+        for fault in ("progress_only", "wrong_id"):
+            with self.subTest(fault=fault):
+                result, _ = self.run_mock(sse=True, fault=fault)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("No matching JSON-RPC response", result.stderr)
+
+    def test_sse_error_after_progress_is_not_success(self):
+        result, _ = self.run_mock(sse=True, fault="rpc_describe")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("JSON-RPC error", result.stderr)
+
     def test_current_editor_class_name_is_accepted(self):
         result, calls = self.run_mock(requested="EditorToolset.LevelToolset",
                                       advertised="EditorToolset.LevelToolset", required="Inspect")
@@ -160,6 +185,15 @@ class McpCompatibilityTests(unittest.TestCase):
         result, _ = self.run_mock(fault="bad_dispatch")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("malformed tool result", result.stderr)
+
+    def test_editor_blockers_stop_without_echoing_details(self):
+        for fault, expected in (("slow_task", "Editor task"), ("dialog", "modal dialog")):
+            with self.subTest(fault=fault):
+                result, calls = self.run_mock(fault=fault)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected, result.stderr)
+                self.assertNotIn("PRIVATE_DETAIL", result.stderr)
+                self.assertEqual(len(calls), 4)
 
     def test_failures_never_report_success(self):
         cases = {

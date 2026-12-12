@@ -30,6 +30,7 @@ namespace VisualEvidenceExtensionToolsetTests
 		FIntPoint OriginalSize = FIntPoint::ZeroValue;
 		EWindowMode::Type OriginalWindowMode = EWindowMode::Windowed;
 		bool bRestoreImmersive = false;
+		bool bWasFixedSize = false;
 
 		FScopedLargeAutomationViewport()
 		{
@@ -54,18 +55,16 @@ namespace VisualEvidenceExtensionToolsetTests
 				static_cast<FLevelEditorViewportClient*>(
 					&AssetViewport->GetAssetViewportClient());
 			OriginalSize = Viewport->GetSizeXY();
+			bWasFixedSize = SceneViewport->HasFixedSize();
 			OriginalWindowMode = SceneViewport->GetWindowMode();
 			bRestoreImmersive = !AssetViewport->IsImmersive();
 			if (bRestoreImmersive)
 			{
 				AssetViewport->MakeImmersive(true, false);
 			}
-			SceneViewport->UpdateViewportRHI(
-				false,
-				FMath::Max(1920, OriginalSize.X),
-				FMath::Max(1080, OriginalSize.Y),
-				OriginalWindowMode,
-				PF_Unknown);
+			// Slate can resize an offscreen viewport again during latent prewarm.
+			SceneViewport->SetFixedViewportSize(
+				FMath::Max(1920, OriginalSize.X), FMath::Max(1080, OriginalSize.Y));
 		}
 
 		~FScopedLargeAutomationViewport()
@@ -76,7 +75,9 @@ namespace VisualEvidenceExtensionToolsetTests
 					OriginalCurrentViewportClient;
 				return;
 			}
-			if (OriginalSize.X > 0 && OriginalSize.Y > 0)
+			SceneViewport->SetFixedViewportSize(
+				bWasFixedSize ? OriginalSize.X : 0, bWasFixedSize ? OriginalSize.Y : 0);
+			if (!bWasFixedSize && OriginalSize.X > 0 && OriginalSize.Y > 0)
 			{
 				SceneViewport->UpdateViewportRHI(
 					false,

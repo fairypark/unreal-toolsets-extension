@@ -4,7 +4,7 @@
 #include "EngineUtils.h"
 #include "FileHelpers.h"
 #include "HAL/FileManager.h"
-#include "Kismet/KismetSystemLibrary.h"
+#include "ExtensionScriptError.h"
 #include "LandscapeComponent.h"
 #include "LandscapeConfigHelper.h"
 #include "LandscapeDataAccess.h"
@@ -17,6 +17,7 @@
 #include "LandscapeSubsystem.h"
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "ScopedTransaction.h"
 #include "UObject/Package.h"
@@ -25,11 +26,7 @@ namespace LandscapeExtensionToolsetPrivate
 {
 	constexpr int64 MaxExactVertexCount = 16ll * 1024ll * 1024ll;
 
-	void RaiseError(const TCHAR* Code, const FString& Detail)
-	{
-		UKismetSystemLibrary::RaiseScriptError(
-			FString::Printf(TEXT("[%s] %s"), Code, *Detail));
-	}
+	using UnrealToolsetsExtension::RaiseError;
 
 	bool ResolveLandscape(
 		ALandscapeProxy* Input,
@@ -421,6 +418,12 @@ namespace LandscapeExtensionToolsetPrivate
 			}
 			if (Package->IsDirty())
 			{
+				// An unattended tool cannot choose a destination in the Save As dialog.
+				if (FPackageName::IsTempPackage(Package->GetName()))
+				{
+					OutError = TEXT("Save the untitled map to a project path before requesting a Landscape save.");
+					return false;
+				}
 				DirtyPackages.AddUnique(Package);
 				OutResult.SavedPackagePaths.Add(Package->GetName());
 			}
@@ -1245,10 +1248,10 @@ FLandscapeExtensionMutationResult ULandscapeExtensionToolset::CreateLandscape(
 	}
 
 	const int32 QuadsPerComponent = Request.QuadsPerSection * Request.SectionsPerComponent;
-	const int32 SizeX = Request.ComponentCountX * QuadsPerComponent + 1;
-	const int32 SizeY = Request.ComponentCountY * QuadsPerComponent + 1;
-	const int64 VertexCount = static_cast<int64>(SizeX) * SizeY;
-	if (VertexCount > MaxExactVertexCount)
+	// Validate both dimensions before narrowing or multiplying the vertex counts.
+	const int64 Width = int64(Request.ComponentCountX) * QuadsPerComponent + 1;
+	const int64 Height = int64(Request.ComponentCountY) * QuadsPerComponent + 1;
+	if (Width > MaxExactVertexCount / Height)
 	{
 		RaiseError(
 			TEXT("LANDSCAPE_EXTENSION_LAYOUT_TOO_LARGE"),
@@ -1256,6 +1259,9 @@ FLandscapeExtensionMutationResult ULandscapeExtensionToolset::CreateLandscape(
 		return {};
 	}
 
+	const int32 SizeX = static_cast<int32>(Width);
+	const int32 SizeY = static_cast<int32>(Height);
+	const int32 VertexCount = SizeX * SizeY;
 	const FScopedTransaction Transaction(FText::FromString(TEXT("Landscape Extension Create Landscape")));
 	ALandscape* Landscape = World->SpawnActor<ALandscape>(Request.Location, Request.Rotation);
 	if (!IsValid(Landscape))

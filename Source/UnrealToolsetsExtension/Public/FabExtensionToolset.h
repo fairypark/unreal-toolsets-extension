@@ -186,7 +186,7 @@ struct FFabExtensionLibraryCapability
 	UPROPERTY(BlueprintReadOnly, Category = "FabExtensionToolset")
 	bool bOfficialToolsetClassPresent = false;
 
-	/** Qualified names of reflected static AICallable search/detail functions actually present.
+	/** Qualified names of reflected static AICallable search/detail functions marked Read.
 	 * Confirm each with the host registry before invoking; filters can hide reflected functions.
 	 * Presence does not establish authentication, network success, or entitlement.
 	 */

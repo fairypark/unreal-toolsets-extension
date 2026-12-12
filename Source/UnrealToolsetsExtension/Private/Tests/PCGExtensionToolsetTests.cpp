@@ -2,7 +2,11 @@
 
 #include "PCGExtensionToolset.h"
 
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Elements/PCGStaticMeshSpawner.h"
+#include "Engine/StaticMeshActor.h"
+#include "Helpers/PCGActorHelpers.h"
+#include "LandscapeExtensionToolset.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 #include "MeshSelectors/PCGMeshSelectorWeighted.h"
@@ -128,6 +132,56 @@ bool FPCGExtensionEmptyAuditTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Empty audit explains the missing graph"), Audit.Findings.Contains(TEXT("The PCG component has no graph.")));
 
 	World->DestroyActor(Owner);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FPCGExtensionLandscapeAuditTest,
+	"AI.UnrealToolsetsExtension.PCG.ManagedLandscapeAudit",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FPCGExtensionLandscapeAuditTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = FAutomationEditorCommonUtils::CreateNewMap();
+	if (!TestNotNull(TEXT("Disposable Editor world"), World))
+	{
+		return false;
+	}
+	FLandscapeExtensionCreateRequest Terrain;
+	Terrain.QuadsPerSection = 7;
+	Terrain.bSaveAfterCreate = false;
+	ALandscape* Landscape = ULandscapeExtensionToolset::CreateLandscape(World, Terrain).Landscape.Get();
+	AStaticMeshActor* Owner = World->SpawnActor<AStaticMeshActor>();
+	if (!TestNotNull(TEXT("Flat Landscape"), Landscape) || !TestNotNull(TEXT("PCG owner"), Owner))
+	{
+		return false;
+	}
+	UPCGComponent* Component = NewObject<UPCGComponent>(Owner);
+	Owner->AddInstanceComponent(Component);
+	FPCGISMComponentBuilderParams Params;
+	Params.Descriptor.StaticMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	Params.Descriptor.ComponentClass = UHierarchicalInstancedStaticMeshComponent::StaticClass();
+	Params.bAllowDescriptorChanges = false;
+	auto* HISM = Cast<UHierarchicalInstancedStaticMeshComponent>(
+		UPCGActorHelpers::GetOrCreateISMC(Owner, Component, Params));
+	if (TestNotNull(TEXT("PCG generated a managed HISM"), HISM))
+	{
+		HISM->AddInstance(FTransform(FVector(200.0, 200.0, 0.0)), true);
+		HISM->AddInstance(FTransform(FVector(400.0, 400.0, 100.0)), true);
+		FPCGExtensionGraphAuditRequest Request;
+		Request.GroundToleranceCentimeters = 1.0;
+		const auto Audit = UPCGExtensionToolset::AuditGraphInstance(Component, Request);
+		TestEqual(TEXT("Both instances were audited"), Audit.TotalInstanceCount, 2);
+		if (TestEqual(TEXT("One managed HISM"), Audit.InstanceComponents.Num(), 1))
+		{
+			const auto& Entry = Audit.InstanceComponents[0];
+			TestEqual(TEXT("Both points lie on the terrain footprint"), Entry.LandscapeCoverageRatio, 1.0);
+			TestEqual(TEXT("One point is above the surface"), Entry.LandscapeGroundedRatio, 0.5);
+		}
+		TestEqual(TEXT("Audit leaves instances intact"), HISM->GetInstanceCount(), 2);
+	}
+	World->DestroyActor(Owner);
+	World->DestroyActor(Landscape);
 	return true;
 }
 

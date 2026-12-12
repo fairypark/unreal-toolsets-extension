@@ -42,6 +42,13 @@ class VisualCompatibilityTests(unittest.TestCase):
         self.assertLess(CAPTURE.index("StreamAllResources(5.0f)"),
                         CAPTURE.index("ViewportClient->SetActorLock(CameraActor)"))
 
+    def test_offscreen_fixture_restores_fixed_size_mode(self):
+        self.assertIn("bWasFixedSize = SceneViewport->HasFixedSize()", TESTS)
+        self.assertEqual(TESTS.count("SceneViewport->SetFixedViewportSize("), 2)
+        self.assertIn("bWasFixedSize ? OriginalSize.X : 0", TESTS)
+        self.assertIn("bWasFixedSize ? OriginalSize.Y : 0", TESTS)
+        self.assertIn("ViewportSize.X < 1280 || ViewportSize.Y < 720", TESTS)
+
     def test_acceptance_still_fails_closed(self):
         self.assertIn("DrawIndex <= Request.MaxStabilizationDrawCount", CAPTURE)
         self.assertIn("Receipt.FinalMeanPixelDelta <= Request.MaxMeanPixelDelta", CAPTURE)

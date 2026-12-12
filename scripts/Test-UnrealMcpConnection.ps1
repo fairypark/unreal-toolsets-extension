@@ -24,24 +24,41 @@ Add-Type -AssemblyName System.Net.Http
 function ConvertFrom-McpResponseBody {
     param(
         [Parameter(Mandatory)]
-        [string] $Body
+        [string] $Body,
+
+        [Parameter(Mandatory)]
+        [int] $RequestId
     )
 
+    # UE 5.9 may send SSE progress notifications before the final reply.
     $TrimmedBody = $Body.Trim()
-    if ($TrimmedBody.StartsWith('{')) {
-        return $TrimmedBody | ConvertFrom-Json
-    }
-
-    foreach ($Line in $TrimmedBody -split "`r?`n") {
-        if ($Line.StartsWith('data:')) {
-            $Data = $Line.Substring(5).Trim()
-            if ($Data.StartsWith('{')) {
-                return $Data | ConvertFrom-Json
+    $Messages = if ($TrimmedBody.StartsWith('{')) {
+        $TrimmedBody
+    } else {
+        foreach ($Event in ($TrimmedBody -split '\r?\n\r?\n')) {
+            $Lines = foreach ($Line in ($Event -split '\r?\n')) {
+                if ($Line.StartsWith('data:')) { $Line.Substring(5).TrimStart(' ') }
             }
+            if ($Lines) { $Lines -join [Environment]::NewLine }
         }
     }
 
-    throw 'The MCP server returned neither a JSON response nor a JSON SSE data event.'
+    foreach ($Message in $Messages) {
+        try {
+            $Reply = $Message | ConvertFrom-Json
+        }
+        catch {
+            throw 'The MCP server returned invalid JSON.'
+        }
+        if ($Reply.jsonrpc -ceq '2.0' -and
+            ($Reply.id -is [int] -or $Reply.id -is [long]) -and
+            $Reply.id -eq $RequestId -and
+            ($null -ne $Reply.result -or $null -ne $Reply.error)) {
+            return $Reply
+        }
+    }
+
+    throw "No matching JSON-RPC response for request $RequestId."
 }
 
 function Send-McpRequest {
@@ -130,7 +147,7 @@ function Invoke-McpTool {
     try {
         $Payload = ConvertFrom-McpResponseBody (
             $Response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-        )
+        ) -RequestId $RequestId
     }
     finally {
         $Response.Dispose()
@@ -144,6 +161,14 @@ function Invoke-McpTool {
         throw "$ToolName returned a malformed tool result."
     }
     if ($Payload.result.isError -eq $true) {
+        # Provide actionable guidance without printing the server response.
+        $Message = $Payload.result.content[0].text
+        if ($Message -like 'Not run: the Unreal Editor is running a slow task*') {
+            throw "$ToolName blocked by an Editor task. Wait for it to finish and retry."
+        }
+        if ($Message -like 'Not run: the Unreal Editor is showing a modal dialog*') {
+            throw "$ToolName blocked by a modal dialog. Resolve it in the Editor and retry."
+        }
         throw "$ToolName returned an MCP tool error."
     }
 
@@ -202,7 +227,7 @@ try {
     try {
         $InitializePayload = ConvertFrom-McpResponseBody (
             $InitializeResponse.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-        )
+        ) -RequestId 1
         $SessionId = (
             $InitializeResponse.Headers.GetValues('Mcp-Session-Id') |
                 Select-Object -First 1
@@ -242,7 +267,7 @@ try {
     try {
         $ToolsListPayload = ConvertFrom-McpResponseBody (
             $ToolsListResponse.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-        )
+        ) -RequestId 2
     }
     finally {
         $ToolsListResponse.Dispose()

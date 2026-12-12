@@ -2,7 +2,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Interfaces/IPluginManager.h"
-#include "Kismet/KismetSystemLibrary.h"
+#include "ExtensionScriptError.h"
 #include "Misc/EngineVersion.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -13,11 +13,7 @@ namespace ObservabilityExtensionToolsetPrivate
 {
 	constexpr const TCHAR* PluginName = TEXT("UnrealToolsetsExtension");
 
-	void RaiseError(const TCHAR* Code, const FString& Detail)
-	{
-		UKismetSystemLibrary::RaiseScriptError(
-			FString::Printf(TEXT("[%s] %s"), Code, *Detail));
-	}
+	using UnrealToolsetsExtension::RaiseError;
 
 	bool ParseOperationClass(
 		const FString& Value,

@@ -34,13 +34,13 @@ documentation sections.
 
 ## Version and tag policy
 
-- Plugin semantic version: `0.5.0`
-- Git tag: `unreal-toolsets-v0.5.0`
-- Release title: `Unreal Toolsets Extension 0.5.0`
+- Plugin semantic version: `0.6.0`
+- Git tag: `unreal-toolsets-v0.6.0`
+- Release title: `Unreal Toolsets Extension 0.6.0`
 - Binary asset:
-  `UnrealToolsetsExtension-0.5.0-UE5.8.4-CL58902052-Win64.zip`
+  `UnrealToolsetsExtension-0.6.0-UE5.9.0-CL61469031-Win64.zip`
 - Checksum:
-  `UnrealToolsetsExtension-0.5.0-UE5.8.4-CL58902052-Win64.zip.sha256`
+  `UnrealToolsetsExtension-0.6.0-UE5.9.0-CL61469031-Win64.zip.sha256`
 
 Use a new plugin version when reflected schemas or runtime behavior change.
 Rebuilding the same source for another Engine or platform may add a distinctly
@@ -56,8 +56,9 @@ $commit = git rev-parse HEAD
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass `
   -File .\scripts\build-unreal-extension-github-release.ps1 `
-  -EngineRoot "C:\Program Files\Epic Games\UE_5.8" `
-  -OutputDirectory "C:\release\unreal-toolsets-v0.5.0" `
+  -EngineRoot "C:\Program Files\Epic Games\UE_5.9" `
+  -EngineVersionLabel UE5.9.0 -ExpectedChangelist 61469031 `
+  -OutputDirectory "C:\release\unreal-toolsets-v0.6.0" `
   -SourceCommit $commit `
   -TargetPlatforms "Win64"
 ```
@@ -67,8 +68,12 @@ ZIP with a top-level `UnrealToolsetsExtension` folder, a SHA-256 file, and a
 machine-readable manifest that binds the asset to the source commit, plugin
 version, installed Engine patch and changelist, and target platform. An optional
 `-EngineVersionLabel` must match the detected patch (for example, `UE5.8.4`).
-Run once per Engine installation, using different output directories. The
-per-ZIP manifest filenames allow both builds to share one release.
+For the other package, use UE_5.8 with `-EngineVersionLabel UE5.8.4` and
+`-ExpectedChangelist 58902052` in a separate output directory. Build under
+a short path outside user profiles. The builder rejects embedded Windows
+profile paths in the Editor binary and checks its BuildId against the installed
+`UnrealEditor.modules`. The manifest records `editorBuildIds` by platform.
+Keep both sets of ZIPs, manifests and checksums when publishing.
 
 ## Release gate
 
@@ -113,14 +118,14 @@ Create the release only after GitHub authentication and repository ownership
 have been confirmed:
 
 ```powershell
-gh release create unreal-toolsets-v0.5.0 `
+gh release create unreal-toolsets-v0.6.0 `
   --repo <owner>/unreal-toolsets-extension `
   --verify-tag --prerelease --draft `
-  --title "Unreal Toolsets Extension 0.5.0" `
-  --notes-file .\docs\releases\unreal-toolsets-v0.5.0.md `
-  C:\release\unreal-toolsets-v0.5.0\*.zip `
-  C:\release\unreal-toolsets-v0.5.0\*.sha256 `
-  C:\release\unreal-toolsets-v0.5.0\*.manifest.json
+  --title "Unreal Toolsets Extension 0.6.0" `
+  --notes-file .\docs\releases\unreal-toolsets-v0.6.0.md `
+  C:\release\unreal-toolsets-v0.6.0\*.zip `
+  C:\release\unreal-toolsets-v0.6.0\*.sha256 `
+  C:\release\unreal-toolsets-v0.6.0\*.manifest.json
 ```
 
 For a first public release, create it as a draft, inspect the rendered notes and
@@ -145,8 +150,9 @@ The included workflows implement that split:
 - `.github/workflows/release-unreal-toolsets.yml` runs only when manually
   dispatched with a `unreal-toolsets-v*` tag selected. It requires the
   `unreal-toolsets-release` Environment, a self-hosted runner labeled
-  `Windows`, `X64`, and `unreal-engine-5.8`, and a repository variable named
-  `UE_5_8_ROOT`.
+  `Windows`, `X64`, `unreal-engine-5.8` and `unreal-engine-5.9`, and both
+  `UE_5_8_ROOT` and `UE_5_9_ROOT`. It builds both pinned changelists in
+  separate directories and uploads both sets of files to the same draft.
 
 Configure required reviewers on the `unreal-toolsets-release` Environment.
 The workflow creates a draft GitHub Release so a maintainer can inspect its

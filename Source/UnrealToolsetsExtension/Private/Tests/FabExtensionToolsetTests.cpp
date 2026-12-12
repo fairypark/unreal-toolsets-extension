@@ -5,6 +5,7 @@
 #include "DataStorage/Features.h"
 #include "Elements/Columns/TypedElementWebColumns.h"
 #include "Elements/Interfaces/TypedElementDataStorageInterface.h"
+#include "FabWorkflowFactoryRegistry.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
@@ -66,6 +67,23 @@ bool FFabExtensionReadOnlyTest::RunTest(const FString& Parameters)
 		UFabExtensionToolset::GetFabImportTypeSupport(
 			TEXT("UnrealToolsetsExtension.UnknownFabType"));
 	TestFalse(TEXT("Unknown import type is not registered"), UnknownType.bRegistered);
+
+	// Register a disposable import type without executing an import or requiring an account.
+	struct FTestFactory final : IFabWorkflowFactory
+	{
+		TArray<FString> Types = {TEXT("UnrealToolsetsExtension.TestImport")};
+		virtual const TArray<FString>& GetImportAssetTypes() override { return Types; }
+		virtual TSharedPtr<IFabWorkflow> Create(const FFabAssetMetadata&, const FString&) override { return nullptr; }
+	};
+	const TSharedPtr<IFabWorkflowFactory> Factory = MakeShared<FTestFactory>();
+	const FString TestType = Factory->GetImportAssetTypes()[0];
+	if (TestTrue(TEXT("Register isolated type"), FFabWorkflowFactoryRegistry::RegisterFactory(Factory)))
+	{
+		const auto Registered = UFabExtensionToolset::GetFabImportTypeSupport(TestType);
+		FFabWorkflowFactoryRegistry::UnregisterFactory(Factory);
+		TestTrue(TEXT("Registered import type is visible"), Registered.bRegistered);
+		TestFalse(TEXT("Type disappears on unregister"), UFabExtensionToolset::GetFabImportTypeSupport(TestType).bRegistered);
+	}
 
 	const FFabExtensionLibraryCapability LibraryCapability =
 		UFabExtensionToolset::GetFabOwnedLibrarySearchCapability();
@@ -138,7 +156,7 @@ bool FFabExtensionCompatibilityTest::RunTest(const FString& Parameters)
 	}
 	else if (!bLegacyVersion)
 	{
-		TestTrue(TEXT("Other Engine/Fab versions stay blocked, including UE 5.9/Fab 22"),
+		TestTrue(TEXT("Other Engine/Fab versions stay blocked, including UE 5.9"),
 			Capability.Status == EFabExtensionLibraryCapabilityStatus::UnsupportedFabPluginVersion);
 		TestFalse(TEXT("Official discovery never unlocks private TEDS"), Capability.bAvailable);
 	}
@@ -159,7 +177,8 @@ bool FFabExtensionCompatibilityTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Reports loaded official reflection"),
 		Capability.bOfficialToolsetClassPresent, OfficialClass != nullptr);
 	const FName FunctionNames[] = {
-		TEXT("SearchFabMyLibrary"), TEXT("SearchFabListings"), TEXT("GetFabListingDetails")
+		TEXT("SearchFabMyLibrary"), TEXT("SearchFabListings"), TEXT("GetFabListingDetails"),
+		TEXT("SearchFabSellers")
 	};
 	int32 ExpectedCount = 0;
 	for (const FName FunctionName : FunctionNames)
@@ -173,7 +192,8 @@ bool FFabExtensionCompatibilityTest::RunTest(const FString& Parameters)
 			&& OfficialClass->IsChildOf(UToolsetDefinition::StaticClass())
 			&& Function != nullptr && Function->HasAnyFunctionFlags(FUNC_Static)
 			&& Function->HasMetaData(TEXT("AICallable"))
-			&& !Function->HasMetaData(TEXT("AIIgnore"));
+			&& !Function->HasMetaData(TEXT("AIIgnore"))
+			&& Function->GetMetaData(TEXT("AIAccessMode")) == TEXT("Read");
 #endif
 		const FString QualifiedName = TEXT("FabToolset.FabToolset.") + FunctionName.ToString();
 		TestEqual(*FString::Printf(TEXT("Observed function %s"), *QualifiedName),
